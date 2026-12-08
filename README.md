@@ -4,7 +4,7 @@ A software factory on [Neon](https://neon.com) that runs its coding agents on a 
 
 It works on [`thisistonydang/factory-demo-app`](https://github.com/thisistonydang/factory-demo-app). See [PLAN.md](PLAN.md) for the design.
 
-> Work in progress. So far this repo has the database schema.
+> Work in progress. The database, the Function, and the worker work end to end. The Mac mini setup scripts come next.
 
 ## Set up
 
@@ -28,3 +28,26 @@ npm run migrate    # creates the tables, the worker role, and the worker functio
 | `jobs_dashboard`                                     | View of active jobs and the last 24 hours, for the Mac mini |
 | `claim_job`, `renew_lease`, `finish_job`, `fail_job` | The only way the Mac mini changes jobs                      |
 | `factory_worker` role                                | The Mac mini's login. No table access, only the above       |
+
+## Worker
+
+The worker runs on the Mac mini. It claims jobs, runs each one as [Pi](https://pi.dev) in its own Rex tab, and hands the result back. It has no GitHub token; the Function publishes everything.
+
+It reads only `~/.factory/worker.env` (mode 600):
+
+| Setting                                             | Purpose                                                           |
+| --------------------------------------------------- | ----------------------------------------------------------------- |
+| `FACTORY_DATABASE_URL`                              | The `factory_worker` login                                        |
+| `FACTORY_FUNCTION_URL`                              | The Function, asked to publish as soon as a job finishes          |
+| `FACTORY_REPO`                                      | The public repo to clone, `owner/name`                            |
+| `NEON_AI_GATEWAY_BASE_URL`, `NEON_AI_GATEWAY_TOKEN` | AI Gateway, with a credential scoped to `ai_gateway:invoke`       |
+| `AGENT_MODEL`                                       | Default model, `claude-sonnet-5-5`                                |
+| `MAX_JOBS`, `WORKER_ID`, `JOBS_DIR`, `REX_SESSION`  | Optional: 3, the hostname, `~/factory-jobs`, `factory`            |
+| `LOCKFILE_REGISTRY_REWRITE`                         | Optional: a private npm registry to switch back to the public one |
+
+```bash
+rex new factory --window worker -- npm run worker
+rex split -s factory --split=right -- npm run dashboard
+```
+
+Each job gets a folder in `~/factory-jobs/` and a fresh clone. Pi runs with a clean environment, its own config in `~/.factory/pi-agent`, no MCP servers, skills, or extensions except [`worker/pi-extension.ts`](worker/pi-extension.ts), which saves the final answer and closes Pi. Reviewers get no edit or write tools and ignore the branch's `AGENTS.md`. You can watch or type into any agent's tab.

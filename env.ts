@@ -59,3 +59,31 @@ export type FunctionEnv = z.infer<typeof functionSchema>;
 export function functionEnv(): FunctionEnv {
   return read(functionSchema, "Check neon.ts and .env.local.");
 }
+
+const workerSchema = z.object({
+  // The factory_worker login. It can only call the worker functions and read jobs_dashboard.
+  FACTORY_DATABASE_URL: postgresUrl,
+  // The Function, called after a job finishes so results publish in seconds.
+  FACTORY_FUNCTION_URL: z.url(),
+  // The public repository to clone. The worker has no GitHub token.
+  FACTORY_REPO: z.string().regex(/^[\w.-]+\/[\w.-]+$/, "owner/name"),
+  // AI Gateway, for the agents.
+  NEON_AI_GATEWAY_BASE_URL: z.url(),
+  NEON_AI_GATEWAY_TOKEN: z.string().min(20),
+  // The model when a job doesn't set one.
+  AGENT_MODEL: z.string().trim().min(1).default("claude-sonnet-5-5"),
+  WORKER_ID: z.string().trim().min(1).optional(),
+  MAX_JOBS: z.coerce.number().int().min(1).max(10).default(3),
+  JOBS_DIR: z.string().trim().min(1).optional(),
+  REX_SESSION: z.string().trim().min(1).default("factory"),
+  PI_BIN: z.string().trim().min(1).default("pi"),
+  // Laptop only: a private npm registry address to switch back to registry.npmjs.org in lockfiles.
+  LOCKFILE_REGISTRY_REWRITE: z.url().optional(),
+});
+
+export type WorkerEnv = z.infer<typeof workerSchema>;
+
+/** Settings for the worker, read from ~/.factory/worker.env. */
+export function workerEnv(): WorkerEnv {
+  return read(workerSchema, "Check ~/.factory/worker.env.");
+}

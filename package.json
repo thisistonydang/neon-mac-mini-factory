@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit",
     "fmt": "prettier --write .",
     "fmt:check": "prettier --check .",
-    "test": "node --test 'functions/**/*.test.ts'"
+    "test": "node --test 'functions/**/*.test.ts'",
+    "worker": "node worker/worker.ts",
+    "dashboard": "node worker/dashboard.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
