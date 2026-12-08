@@ -10,6 +10,7 @@ import pg from "pg";
 import { config as loadEnv } from "dotenv";
 
 import { migrateEnv } from "../env.ts";
+import { verifyFullSsl } from "../lib/pg-url.ts";
 
 loadEnv({ path: ".env.local", quiet: true });
 
@@ -17,7 +18,7 @@ const dir = join(import.meta.dirname, "..", "migrations");
 const statusOnly = process.argv.includes("--status");
 
 const client = new pg.Client({
-  connectionString: migrateEnv().DATABASE_URL_UNPOOLED,
+  connectionString: verifyFullSsl(migrateEnv().DATABASE_URL_UNPOOLED),
 });
 await client.connect();
 
