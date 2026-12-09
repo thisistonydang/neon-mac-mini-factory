@@ -48,7 +48,24 @@ export function pathProblem(path: string): string | undefined {
     return "is inside .git";
   // Workflows run with the repository's permissions, so agents can't touch anything under .github.
   if (parts[0].toLowerCase() === ".github") return "is under .github/";
+  // The review rules live there, so agents can't rewrite the rules they're judged by.
+  if (parts[0].toLowerCase() === ".factory") return "is under .factory/";
   return undefined;
+}
+
+export type Verdict = "blocking" | "minor" | "clean" | "unknown";
+
+/**
+ * A review's verdict, from its last line: "Verdict: blocking", "minor", or "clean".
+ * A missing or unclear verdict is "unknown", which never starts a fix.
+ */
+export function reviewVerdict(review: string): Verdict {
+  const last = review.trimEnd().split("\n").at(-1) ?? "";
+  const match =
+    /^[\s*_>`#-]*verdict[\s*_`]*:[\s*_`]*(blocking|minor|clean)[\s*_`.]*$/i.exec(
+      last,
+    );
+  return match ? (match[1].toLowerCase() as Verdict) : "unknown";
 }
 
 export function checkChange(

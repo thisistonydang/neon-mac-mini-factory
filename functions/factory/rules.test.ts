@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { checkChange, checkReview, pathProblem } from "./rules.ts";
+import {
+  checkChange,
+  checkReview,
+  pathProblem,
+  reviewVerdict,
+} from "./rules.ts";
 
 const base = "a".repeat(40);
 const file = (path: string, extra: object = {}) => ({
@@ -36,6 +41,8 @@ test("blocks dangerous paths", () => {
     ".GitHub/workflows/ci.yml",
     ".github/CODEOWNERS",
     ".git/config",
+    ".factory/review-rules.md",
+    ".Factory/x",
     "src/.git/hooks/pre-commit",
     "/etc/passwd",
     "../outside",
@@ -133,4 +140,30 @@ test("checks review names", () => {
     checkReview({ reviews: { ...reviews, ux: "" } }, reviewers).ok,
     false,
   );
+});
+
+test("reads review verdicts from the last line", () => {
+  const cases: [string, string][] = [
+    ["## Findings\n\n1. [blocking] x\n\nVerdict: blocking", "blocking"],
+    ["No findings.\n\nVerdict: clean", "clean"],
+    ["1. [minor] wording\n\nverdict: Minor.", "minor"],
+    ["x\n\n**Verdict: blocking**", "blocking"],
+    ["x\n\n**Verdict:** blocking", "blocking"],
+    ["x\n\n`Verdict: clean`\n\n", "clean"],
+  ];
+  for (const [review, verdict] of cases)
+    assert.equal(reviewVerdict(review), verdict, review);
+});
+
+test("an unclear verdict is unknown, so it never starts a fix", () => {
+  for (const review of [
+    "No findings.",
+    "Verdict: blocking\n\nActually it is fine.",
+    "x\n\nVerdict: blocking or minor",
+    "x\n\nThe verdict: blocking issues are not present",
+    "x\n\nVerdict: very blocking",
+    "",
+  ]) {
+    assert.equal(reviewVerdict(review), "unknown", review);
+  }
 });

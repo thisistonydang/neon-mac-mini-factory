@@ -19,6 +19,9 @@ export type JobData = {
   issue?: number;
   pull?: number;
   base_branch?: string;
+  // Fix jobs: the pull request's branch, and what started the fix.
+  branch?: string;
+  fix?: { trigger: "auto" | "comment"; round?: number; comment?: number };
 };
 
 export type Job = {
@@ -65,6 +68,8 @@ export type Settings = {
   lease_seconds: number;
   max_job_minutes: number;
   max_result_bytes: number;
+  auto_fix: boolean;
+  max_fix_rounds: number;
 };
 
 const ACTOR = "function";
@@ -164,6 +169,68 @@ export function createJobs(pool: Pool, maxQueued: number) {
     return rows.map((row) => row.key);
   }
 
+  /** Cancels queued fixes of older commits of the same pull request. */
+  async function cancelStaleFixes(
+    pull: number,
+    head: string,
+  ): Promise<string[]> {
+    const { rows } = await pool.query<{ key: string }>(
+      `update jobs set status = 'cancelled', finished_at = now(), error = 'a newer commit was pushed'
+        where kind = 'change' and data ? 'fix' and status = 'queued'
+          and (data->>'pull')::int = $1 and ref <> $2
+        returning key`,
+      [pull, head],
+    );
+    for (const { key } of rows)
+      await event(key, "cancelled", { reason: "superseded", head });
+    return rows.map((row) => row.key);
+  }
+
+  async function exists(key: string): Promise<boolean> {
+    const { rows } = await pool.query("select 1 from jobs where key = $1", [
+      key,
+    ]);
+    return rows.length > 0;
+  }
+
+  /**
+   * A pull request's fix jobs so far: \`auto\` counts automatic rounds that weren't
+   * cancelled, \`done\` counts fixes that committed, \`active\` is true while one is in flight.
+   */
+  async function fixCounts(pull: number) {
+    const { rows } = await pool.query<{
+      auto: number;
+      done: number;
+      active: boolean;
+    }>(
+      `select count(*) filter (where data->'fix'->>'trigger' = 'auto' and status <> 'cancelled')::int as auto,
+              count(*) filter (where status = 'done'
+                               and case when jsonb_typeof(result->'files') = 'array'
+                                    then jsonb_array_length(result->'files') > 0 end)::int as done,
+              bool_or(status in ('queued', 'running', 'finished', 'publishing')) as active
+         from jobs
+        where kind = 'change' and data ? 'fix' and (data->>'pull')::int = $1`,
+      [pull],
+    );
+    const row = rows[0];
+    return {
+      auto: row?.auto ?? 0,
+      done: row?.done ?? 0,
+      active: row?.active ?? false,
+    };
+  }
+
+  /** The newest published review of a pull request, if any. */
+  async function latestReview(pull: number): Promise<Job | undefined> {
+    const { rows } = await pool.query<Job>(
+      `select * from jobs
+        where kind = 'review' and status = 'done' and (data->>'pull')::int = $1
+        order by finished_at desc nulls last limit 1`,
+      [pull],
+    );
+    return rows[0];
+  }
+
   /** Takes one finished job for publishing. Only one caller gets each job, even when ticks overlap. */
   async function takeFinished(): Promise<Job | undefined> {
     const { rows } = await pool.query<Job>(
@@ -214,7 +281,8 @@ export function createJobs(pool: Pool, maxQueued: number) {
 
   async function settings(): Promise<Settings> {
     const { rows } = await pool.query<Settings>(
-      "select paused, max_running, lease_seconds, max_job_minutes, max_result_bytes from settings",
+      `select paused, max_running, lease_seconds, max_job_minutes, max_result_bytes,
+              auto_fix, max_fix_rounds from settings`,
     );
     return rows[0];
   }
@@ -222,6 +290,20 @@ export function createJobs(pool: Pool, maxQueued: number) {
   async function setPaused(paused: boolean): Promise<Settings> {
     await pool.query("update settings set paused = $1", [paused]);
     await event(null, paused ? "paused" : "resumed");
+    return settings();
+  }
+
+  async function setFixSettings(change: {
+    auto_fix?: boolean;
+    max_fix_rounds?: number;
+  }): Promise<Settings> {
+    await pool.query(
+      `update settings set auto_fix = coalesce($1, auto_fix),
+                           max_fix_rounds = coalesce($2, max_fix_rounds),
+                           updated_at = now()`,
+      [change.auto_fix ?? null, change.max_fix_rounds ?? null],
+    );
+    await event(null, "fix_settings", change);
     return settings();
   }
 
@@ -288,12 +370,17 @@ export function createJobs(pool: Pool, maxQueued: number) {
   return {
     enqueue,
     cancelStaleReviews,
+    cancelStaleFixes,
+    exists,
+    fixCounts,
+    latestReview,
     takeFinished,
     markDone,
     markFailed,
     failStuckPublishing,
     settings,
     setPaused,
+    setFixSettings,
     list,
     get,
     retry,

@@ -51,3 +51,12 @@ rex split -s factory --split=right -- npm run dashboard
 ```
 
 Each job gets a folder in `~/factory-jobs/` and a fresh clone. Pi runs with a clean environment, its own config in `~/.factory/pi-agent`, no MCP servers, skills, or extensions except [`worker/pi-extension.ts`](worker/pi-extension.ts), which saves the final answer and closes Pi. Reviewers get no edit or write tools and ignore the branch's `AGENTS.md`. You can watch or type into any agent's tab.
+
+## Review fixes
+
+Each reviewer labels its findings `[blocking]` or `[minor]` and ends with `Verdict: blocking`, `minor`, or `clean`. When a review of a factory pull request (a `factory/` branch) has a blocking finding, the Function queues a fix job. The fix commits to the same pull request, which gets fresh reviews, and so on for up to `max_fix_rounds` rounds (default 2). The factory comments when it starts a round, when the reviews are clean, and when it stops.
+
+- **Rules:** put review rules in `.factory/review-rules.md` on the default branch of the target repo, such as "A missing confirmation dialog is minor." Reviewers get them in their prompt. Agents can't change files under `.factory/`.
+- **One more round:** comment `/factory fix` on the pull request, with notes on the next lines if you like. Only people with push access can, and the round limit doesn't apply.
+- **Settings:** the `set_fix_settings` MCP tool turns `auto_fix` off or changes `max_fix_rounds` (0 to 5).
+- **Safety:** a fix only moves the branch forward from the commit it started from. If someone pushed in the meantime, the fix is dropped, never forced.

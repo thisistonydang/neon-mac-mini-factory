@@ -19,7 +19,9 @@ const keyField = z
   .string()
   .trim()
   .min(1)
-  .describe("For example issue:12, review:4@abc1234, or task:1a2b3c4d.");
+  .describe(
+    "For example issue:12, review:4@abc1234, fix:4@abc1234, or task:1a2b3c4d.",
+  );
 
 export function createServer(factory: Factory, jobs: Jobs): McpServer {
   const mcp = new McpServer({
@@ -31,7 +33,7 @@ export function createServer(factory: Factory, jobs: Jobs): McpServer {
     "list_jobs",
     {
       description:
-        "List the factory's most recent jobs, newest first, with the factory settings (paused, limits). Jobs are changes (from issues or start_task) and pull request reviews.",
+        "List the factory's most recent jobs, newest first, with the factory settings (paused, limits). Jobs are changes (from issues or start_task), pull request reviews, and fixes of factory pull requests (keys starting with fix:).",
       inputSchema: z.object({
         limit: z.number().int().min(1).max(100).default(20),
         status: z
@@ -123,6 +125,19 @@ export function createServer(factory: Factory, jobs: Jobs): McpServer {
       inputSchema: z.object({ paused: z.boolean() }),
     },
     async ({ paused }) => json(await jobs.setPaused(paused)),
+  );
+
+  mcp.registerTool(
+    "set_fix_settings",
+    {
+      description:
+        "Automatic review fixes. When a review of a factory pull request has a blocking finding, the factory commits a fix to the same pull request, up to max_fix_rounds times. auto_fix: false turns that off. A /factory fix comment always runs one more fix.",
+      inputSchema: z.object({
+        auto_fix: z.boolean().optional(),
+        max_fix_rounds: z.number().int().min(0).max(5).optional(),
+      }),
+    },
+    async (change) => json(await jobs.setFixSettings(change)),
   );
 
   return mcp;

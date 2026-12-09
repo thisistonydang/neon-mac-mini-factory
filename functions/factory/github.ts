@@ -19,9 +19,23 @@ const Pull = z.object({
   number: z.number(),
   title: z.string(),
   user: User,
+  state: z.string(),
   draft: z.boolean().optional(),
-  head: z.object({ sha: z.string(), ref: z.string() }),
+  head: z.object({
+    sha: z.string(),
+    ref: z.string(),
+    // null when the fork the pull request came from was deleted.
+    repo: z.object({ full_name: z.string() }).nullable(),
+  }),
   base: z.object({ ref: z.string() }),
+});
+
+const Comment = z.object({
+  id: z.number(),
+  body: z.string().nullable(),
+  user: User,
+  // .../issues/12. Pull request conversation comments are issue comments too.
+  issue_url: z.string(),
 });
 
 const Created = z.object({ number: z.number(), html_url: z.string() });
@@ -29,6 +43,10 @@ const Sha = z.object({ sha: z.string() });
 
 export type GithubIssue = z.infer<typeof Issue>;
 export type GithubPull = z.infer<typeof Pull>;
+export type GithubComment = z.infer<typeof Comment> & { issue: number };
+
+/** Updating a branch that moved since the fix started. The fix is dropped, never forced. */
+export class BranchMovedError extends Error {}
 
 type Init = { method?: string; body?: unknown };
 
@@ -121,12 +139,54 @@ export function createGithub(repo: string, token: string) {
     );
   }
 
-  // Commits `files` on top of `base` and points `branch` at the commit, through the API.
+  async function getPull(number: number): Promise<GithubPull> {
+    return call(Pull, `/pulls/${number}`);
+  }
+
+  /** A text file on `ref`, or "" when it doesn't exist. */
+  async function fileText(path: string, ref: string): Promise<string> {
+    try {
+      const file = await call(
+        z.object({ content: z.string(), encoding: z.literal("base64") }),
+        `/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`,
+      );
+      return Buffer.from(file.content, "base64").toString("utf8");
+    } catch (error) {
+      if (error instanceof GithubError && error.status === 404) return "";
+      throw error;
+    }
+  }
+
+  /** Issue and pull request comments created or edited since `since`, oldest first, from pushers. */
+  async function commentsSince(
+    since: Date,
+    cache?: Map<string, boolean>,
+  ): Promise<GithubComment[]> {
+    const comments = await call(
+      z.array(Comment),
+      `/issues/comments?since=${since.toISOString()}&sort=created&direction=asc&per_page=100`,
+    );
+    const withIssue = comments.flatMap((comment) => {
+      const issue = Number(/\/issues\/(\d+)$/.exec(comment.issue_url)?.[1]);
+      return Number.isInteger(issue) && issue > 0
+        ? [{ ...comment, issue }]
+        : [];
+    });
+    return byPushers(withIssue, cache);
+  }
+
+  /**
+   * Commits `files` on top of `base` and points `branch` at the commit, through the API.
+   * "replace" creates the branch, or force-moves it for a retried job: factory branches
+   * belong to the factory. "append" only moves the branch forward from `base`, so a fix
+   * never overwrites commits pushed while it ran; it throws BranchMovedError instead.
+   */
   async function commitFiles(
     base: string,
     branch: string,
     files: ChangedFile[],
     message: string,
+    update: "replace" | "append" = "replace",
   ): Promise<string> {
     const tree = [];
     for (const file of files) {
@@ -159,6 +219,21 @@ export function createGithub(repo: string, token: string) {
       method: "POST",
       body: { message, tree: created.sha, parents: [base] },
     });
+    if (update === "append") {
+      try {
+        await call(z.unknown(), `/git/refs/heads/${branch}`, {
+          method: "PATCH",
+          body: { sha: commit.sha, force: false },
+        });
+      } catch (error) {
+        if (error instanceof GithubError && error.status === 422)
+          throw new BranchMovedError(
+            `${branch} moved since ${base.slice(0, 7)}`,
+          );
+        throw error;
+      }
+      return commit.sha;
+    }
     try {
       await call(z.unknown(), "/git/refs", {
         method: "POST",
@@ -215,6 +290,9 @@ export function createGithub(repo: string, token: string) {
     headOf,
     openIssues,
     openPulls,
+    getPull,
+    fileText,
+    commentsSince,
     commitFiles,
     openPullFor,
     createPull,

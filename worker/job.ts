@@ -121,7 +121,8 @@ async function prepare(
     `https://github.com/${ctx.env.FACTORY_REPO}.git`,
     repo,
   ]);
-  if (job.kind === "review" && job.data.pull) {
+  // Reviews and fixes work on a pull request's head, which may not be on any branch we cloned.
+  if (job.data.pull) {
     await git(repo, [
       "fetch",
       "--quiet",
