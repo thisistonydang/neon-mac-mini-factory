@@ -66,8 +66,8 @@ Each reviewer labels its findings `[blocking]` or `[minor]` and ends with `Verdi
 The scripts in `mac/` set up a Mac to run the worker, keep it running, and clean up after it.
 
 1. **By hand, once:** make an `admin` account with no Apple ID, turn FileVault off (so the Mac comes back on its own after a power cut), turn on Remote Login, plug in an HDMI dummy plug, and install [Rex](https://www.superlogical.com/rex) in `/Applications`.
-2. **As admin:** `sudo bash admin-setup.sh` (download it from this repo first). It creates the `factory` user (not an admin) with automatic login, keeps the Mac awake and restarting after power cuts, turns on the firewall, and installs Apple's command line tools for git.
-3. **As `factory`:** open Rex.app once and sign in. Then clone this repo to `~/neon-mac-mini-factory` and run `mac/bootstrap.sh`. It installs Node 24 (with mise) and Pi, runs `npm ci`, and turns on auto-start.
+2. **As admin:** `sudo bash admin-setup.sh` (download it from this repo first). It creates the `factory` user (not an admin) with automatic login (on macOS 27 this step can fail; then set it in System Settings > Users & Groups > Automatically log in as), keeps the Mac awake and restarting after power cuts, turns on the firewall, and installs Apple's command line tools for git.
+3. **As `factory`:** restart, and the Mac logs in as `factory` on its own. The first time, macOS shows its new-user setup screens once (skip the Apple ID). Open Rex.app once and sign in. Then clone this repo to `~/neon-mac-mini-factory` and run `mac/bootstrap.sh`. It installs Node 24 (with mise) and Pi, runs `npm ci`, and turns on auto-start.
 4. **On your laptop:** `mac/send-secrets.sh factory@<mac>`. It creates an AI Gateway credential for that Mac and writes its `~/.factory/worker.env` over SSH, copying the other settings from the laptop's. The secrets are never printed. `--dry-run` shows the plan first.
 5. **On the Mac:** `mac/doctor.sh` checks everything and prints ok, warn, or FAIL for each item.
 

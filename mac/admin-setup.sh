@@ -103,7 +103,8 @@ fi
 
 cat <<EOF
 
-Next, as the $USER_NAME user (log in on the Mac, or restart and it logs in on its own):
+Next, as the $USER_NAME user (log in on the Mac, or restart and it logs in on its own).
+The first login shows macOS's setup screens for a new user once. Skip the Apple ID.
   1. Open Rex.app once and sign in.
   2. In Terminal:
        git clone https://github.com/thisistonydang/neon-mac-mini-factory.git ~/neon-mac-mini-factory
