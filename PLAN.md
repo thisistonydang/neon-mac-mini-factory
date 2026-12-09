@@ -131,6 +131,20 @@ Stored in the `settings` table so they hold across workers:
 - Screen Sharing (port 5900) is the same: home network only over IPv4, and the router's IPv6 firewall is what blocks the internet.
 - Ideas: SSH keys only (add the laptop's key, turn off password logins), limit Remote Login to `admin` and `factory`, and use Tailscale for access from outside home.
 
+### Tailscale reach from the Mac mini (revisit later)
+
+The Mac mini may be able to reach your other machines through Tailscale. Not tested yet.
+
+- Tailscale's default access rules let every device on the tailnet reach every other device.
+- Rex on the Mac mini signed in to Tailscale as Tony (`tonytadang@gmail.com`), so it counts as one of his own devices.
+- The laptops' Rex servers are on the tailnet and accept Tony's own devices. A Rex connection gives full terminal control.
+- Agents run as `factory` on the Mac mini, where `rex` is installed. A prompt injection in an issue, or a bad npm package, could use it to reach a laptop.
+- First, check whether the Mac mini can reach a laptop's Rex today.
+- Fix ideas, strongest first:
+  1. Tag the Mac mini (`tag:factory`) and add a Tailscale ACL: laptops can reach it, it can reach nothing. Test that Rex still accepts the laptop's connection to a tagged device.
+  2. Turn off incoming Rex Tailscale on the laptops, so they only connect out.
+  3. Keep `rex` off the agents' `PATH`. A partial fix only.
+
 ## Repositories
 
 1. [`thisistonydang/factory-demo-app`](https://github.com/thisistonydang/factory-demo-app) (public): Neon's `realtime/with-tanstack` example (TanStack Start, npm, Neon Auth, Realtime) with CI.
