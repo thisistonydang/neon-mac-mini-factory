@@ -169,5 +169,5 @@ The bot token expires after 90 days. A GitHub App could replace the bot account 
 ## Still to check while building
 
 - The Pi extension can save the result and close Pi (`agent_settled`, `ctx.shutdown()`).
-- Rex comes back cleanly after automatic login.
+- ~~Rex comes back cleanly after automatic login.~~ Checked on 2026-12-09: after a power cut, the Mac mini restarted, logged in, and Rex brought back the factory session with the worker running.
 - Anyone holding the `factory_worker` login can act as any worker id. That's acceptable with one Mac mini; with several, give each its own role.
