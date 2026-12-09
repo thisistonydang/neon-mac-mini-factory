@@ -117,6 +117,13 @@ Stored in the `settings` table so they hold across workers:
 - `mac/update.sh`, `mac/doctor.sh`, `mac/reset.sh`, `mac/uninstall.sh`.
 - npm uses the public registry (`registry.npmjs.org`). Lockfiles that point at a private proxy hang in CI, and the demo app's CI fails fast on them.
 
+### SSH hardening (revisit later)
+
+- Over IPv4 the Mac mini has a private address (`192.168.1.x`), so only the home network can reach SSH.
+- It also has public IPv6 addresses (`2600:1700:...`, AT&T). Only the router's IPv6 firewall blocks the internet. Check that "Reflexive ACL" (block inbound IPv6) is on at `http://192.168.1.254` > Firewall.
+- Anyone on the home Wi-Fi can try SSH. Today only the passwords protect it.
+- Ideas: SSH keys only (add the laptop's key, turn off password logins), limit Remote Login to `admin` and `factory`, and use Tailscale for access from outside home.
+
 ## Repositories
 
 1. [`thisistonydang/factory-demo-app`](https://github.com/thisistonydang/factory-demo-app) (public): Neon's `realtime/with-tanstack` example (TanStack Start, npm, Neon Auth, Realtime) with CI.

@@ -36,12 +36,22 @@ fi
 step "Automatic login"
 if fdesetup status | grep -q "FileVault is On"; then
   warn "FileVault is on, so macOS can't log in on its own after a restart. Turn it off in System Settings > Privacy & Security, then rerun."
-elif [ "$(defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null || true)" = "$USER_NAME" ]; then
-  ok "$USER_NAME logs in automatically"
 else
-  echo "Enter the $USER_NAME password again, to turn on automatic login."
-  sysadminctl -autologin set -userName "$USER_NAME" -password -
-  ok "$USER_NAME logs in automatically"
+  # Automatic login needs both the user name and the saved password in /etc/kcpassword.
+  autologin_on() {
+    [ "$(defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null || true)" = "$USER_NAME" ] &&
+      [ -f /etc/kcpassword ]
+  }
+  if ! autologin_on; then
+    echo "Enter the $USER_NAME password again, to turn on automatic login."
+    sysadminctl -autologin set -userName "$USER_NAME" -password - || true
+  fi
+  if autologin_on; then
+    ok "$USER_NAME logs in automatically"
+  else
+    warn "automatic login didn't turn on. Maybe the password had a typo. Rerun this script, or turn it on in"
+    warn "System Settings > Users & Groups > Automatically log in as > $USER_NAME."
+  fi
 fi
 
 step "Power"
@@ -70,14 +80,18 @@ else
   marker=/tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress
   touch "$marker"
   label="$(softwareupdate -l 2>/dev/null | sed -n 's/^\* Label: \(Command Line Tools.*\)$/\1/p' | sort -V | tail -n 1)"
-  [ -n "$label" ] || {
-    rm -f "$marker"
-    die "Software Update didn't offer the command line tools. Run xcode-select --install instead."
-  }
-  softwareupdate -i "$label" --verbose
+  if [ -n "$label" ]; then
+    softwareupdate -i "$label" --verbose || true
+  fi
   rm -f "$marker"
-  xcode-select -p >/dev/null 2>&1 || die "the command line tools didn't install"
-  ok "installed $label"
+  if xcode-select -p >/dev/null 2>&1; then
+    ok "installed $label"
+  else
+    # Some macOS versions don't offer them to softwareupdate. Apple's installer window still works.
+    xcode-select --install >/dev/null 2>&1 || true
+    warn "Software Update didn't install them, so an installer window opened on the Mac's screen."
+    warn "Click Install there (use Screen Sharing if you're not at the Mac), wait for it, then rerun this script."
+  fi
 fi
 
 step "Rex"
