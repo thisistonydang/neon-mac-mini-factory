@@ -18,7 +18,15 @@ rex ls --json >/dev/null 2>&1 || {
 }
 
 if session_exists; then
-  exit 0
+  if [ -n "$(worker_loop_pids)" ]; then
+    exit 0
+  fi
+  # After a restart, Rex can bring back the session without its programs. Start it fresh.
+  stamp "the $SESSION session has no worker, opening it again"
+  rex kill "$SESSION" >/dev/null || {
+    stamp "couldn't close the $SESSION session"
+    exit 1
+  }
 fi
 if [ ! -f "$WORKER_ENV" ]; then
   stamp "no $WORKER_ENV yet, not starting"

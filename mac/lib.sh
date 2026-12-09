@@ -45,5 +45,7 @@ session_exists() {
     "$json" "$SESSION"
 }
 
+# The loop in the worker pane. It keeps running while the worker is stopped with Ctrl+C.
+worker_loop_pids() { pgrep -u "$(id -u)" -f "mac/run-worker.sh" || true; }
 worker_pids() { pgrep -u "$(id -u)" -f "worker/worker.ts" || true; }
 dashboard_pids() { pgrep -u "$(id -u)" -f "worker/dashboard.ts" || true; }
