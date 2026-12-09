@@ -29,6 +29,8 @@ const COMMENT_LOOKBACK_MS = 30 * 60 * 1000;
 const FIX_COMMAND = /^\s*\/factory\s+fix\b/i;
 const RULES_FILE = ".factory/review-rules.md";
 const MAX_RULES_CHARS = 20_000;
+// Three reviews in one comment must fit GitHub's 65,536-character limit.
+const MAX_REVIEW_CHARS = 20_000;
 
 export const branchOf = (key: string) =>
   `factory/${key.replace(/[^\w.-]+/g, "-")}`;
@@ -253,12 +255,13 @@ export function createFactory(env: FunctionEnv, github: Github, jobs: Jobs) {
 
   /**
    * After a review of a factory pull request: start an automatic fix when a reviewer found a
-   * blocking problem, or say why the loop stopped. Returns what it decided, for the event log.
+   * blocking problem, or explain why the loop stopped. Returns the decision for the event log,
+   * and a note for the review comment, so the review and what happens next are one comment.
    */
   async function afterReview(
     job: Job,
     reviews: Record<string, string>,
-  ): Promise<string> {
+  ): Promise<{ decision: string; note?: string }> {
     const number = job.data.pull!;
     const verdicts = Object.entries(reviews).map(([name, review]) => ({
       name,
@@ -268,37 +271,34 @@ export function createFactory(env: FunctionEnv, github: Github, jobs: Jobs) {
     const blocking = verdicts.filter((v) => v.verdict === "blocking");
     const pull = await github.getPull(number);
     if (pull.state !== "open" || pull.draft || !isFactoryPull(pull))
-      return "not a factory pull request";
-    if (pull.head.sha !== job.ref) return "the pull request has a newer commit";
+      return { decision: "not a factory pull request" };
+    if (pull.head.sha !== job.ref)
+      return { decision: "the pull request has a newer commit" };
 
     const counts = await jobs.fixCounts(number);
     const settings = await jobs.settings();
-    const say = (text: string) =>
-      github.comment(number, `${text}\n\n${signature(job.key)}`);
+    const oneMore =
+      "Comment `/factory fix` to run one more round, with notes on the next lines if you like.";
 
     if (blocking.length === 0) {
-      if (counts.done === 0) return "no blocking findings";
-      const unclear = verdicts
-        .filter((v) => v.verdict === "unknown")
-        .map((v) => reviewerTitle(v.name));
-      await say(
-        `The reviews have no blocking findings after ${counts.done} fix${counts.done === 1 ? "" : "es"}. Ready for a person to review.` +
-          (unclear.length
-            ? `\n\nNo clear verdict from: ${unclear.join(", ")}.`
-            : ""),
-      );
-      return "clean after fixes";
+      if (counts.done === 0) return { decision: "no blocking findings" };
+      return {
+        decision: "clean after fixes",
+        note: `No blocking findings after ${counts.done} fix${counts.done === 1 ? "" : "es"}. Ready for a person to review.`,
+      };
     }
-    if (!settings.auto_fix || settings.max_fix_rounds === 0)
-      return "automatic fixes are off";
-    if (counts.active) return "a fix is already in progress";
     const names = blocking.map((v) => reviewerTitle(v.name)).join(", ");
-    if (counts.auto >= settings.max_fix_rounds) {
-      await say(
-        `Stopped after ${counts.auto} automatic fix round${counts.auto === 1 ? "" : "s"}: ${names} still found blocking problems, so a person needs to look. Comment \`/factory fix\` to run one more round, with notes on the next lines if you like.`,
-      );
-      return "round limit reached";
-    }
+    if (!settings.auto_fix || settings.max_fix_rounds === 0)
+      return {
+        decision: "automatic fixes are off",
+        note: `${names} found blocking problems. Automatic fixes are off. ${oneMore}`,
+      };
+    if (counts.active) return { decision: "a fix is already in progress" };
+    if (counts.auto >= settings.max_fix_rounds)
+      return {
+        decision: "round limit reached",
+        note: `Stopped after ${counts.auto} automatic fix round${counts.auto === 1 ? "" : "s"}: ${names} still found blocking problems, so a person needs to look. ${oneMore}`,
+      };
 
     const round = counts.auto + 1;
     const findings = blocking.map((v) => ({
@@ -307,14 +307,12 @@ export function createFactory(env: FunctionEnv, github: Github, jobs: Jobs) {
     }));
     const fix = fixJob(pull, findings, "", { trigger: "auto", round });
     const outcome = await jobs.enqueue(fix);
-    if (outcome === "created") {
-      await github.comment(
-        number,
-        `${names} found blocking problems. Starting automatic fix round ${round} of ${settings.max_fix_rounds}.\n\n${signature(fix.key)}`,
-      );
-      return `queued ${fix.key}`;
-    }
-    return `fix not queued: ${outcome}`;
+    if (outcome === "created")
+      return {
+        decision: `queued ${fix.key}`,
+        note: `${names} found blocking problems. Starting automatic fix round ${round} of ${settings.max_fix_rounds} (job \`${fix.key}\`).`,
+      };
+    return { decision: `fix not queued: ${outcome}` };
   }
 
   async function publishFix(job: Job, change: ChangeResult): Promise<void> {
@@ -433,30 +431,46 @@ export function createFactory(env: FunctionEnv, github: Github, jobs: Jobs) {
         "rules",
       );
     const { reviews } = checked.value;
-    const urls: string[] = [];
-    for (const name of REVIEWER_NAMES.filter((n) => names.includes(n))) {
-      const body = `### ${REVIEWERS[name].title}\n\n${reviews[name]}\n\n${signature(job.key)}, commit ${job.ref.slice(0, 7)}`;
-      urls.push(await github.comment(pull, body));
-    }
     const verdicts = Object.fromEntries(
       Object.entries(reviews).map(([name, text]) => [
         name,
         reviewVerdict(text),
       ]),
     );
-    // The comments are posted, so the review is done even if the fix decision fails.
-    let next: string;
+    // Decide first, so the review and what happens next are one comment, in order.
+    let next: { decision: string; note?: string };
     try {
       next = await afterReview(job, reviews);
     } catch (error) {
       console.error(`[factory] ${job.key} fix decision failed`, error);
-      next = `fix decision failed: ${error instanceof Error ? error.message : String(error)}`;
+      next = {
+        decision: `fix decision failed: ${error instanceof Error ? error.message : String(error)}`,
+      };
     }
-    await jobs.markDone(job.key, urls.join("\n"), {
-      comments: urls.length,
-      verdicts,
-      next,
+    const shown = REVIEWER_NAMES.filter((n) => names.includes(n));
+    const sections = shown.map((name) => {
+      const text = reviews[name]!;
+      const cut =
+        text.length > MAX_REVIEW_CHARS
+          ? `${text.slice(0, MAX_REVIEW_CHARS)}\n\n_(Cut short: the full review is in the factory job.)_`
+          : text;
+      return `### ${REVIEWERS[name].title}\n\n${cut}`;
     });
+    const summary = shown
+      .map(
+        (name) =>
+          `${REVIEWERS[name].title.replace(/ review$/, "")}: ${verdicts[name]}`,
+      )
+      .join(", ");
+    const body = [
+      `## Factory review of ${job.ref.slice(0, 7)}`,
+      `**Verdicts:** ${summary}`,
+      ...sections,
+      ...(next.note ? [`### Next step\n\n${next.note}`] : []),
+      signature(job.key),
+    ].join("\n\n");
+    const url = await github.comment(pull, body);
+    await jobs.markDone(job.key, url, { verdicts, next: next.decision });
   }
 
   /** Publishes finished jobs. Safe to call at any time and from many places at once. */

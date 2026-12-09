@@ -54,7 +54,7 @@ Each job gets a folder in `~/factory-jobs/` and a fresh clone. Pi runs with a cl
 
 ## Review fixes
 
-Each reviewer labels its findings `[blocking]` or `[minor]` and ends with `Verdict: blocking`, `minor`, or `clean`. When a review of a factory pull request (a `factory/` branch) has a blocking finding, the Function queues a fix job. The fix commits to the same pull request, which gets fresh reviews, and so on for up to `max_fix_rounds` rounds (default 2). The factory comments when it starts a round, when the reviews are clean, and when it stops.
+Each reviewer labels its findings `[blocking]` or `[minor]` and ends with `Verdict: blocking`, `minor`, or `clean`. When a review of a factory pull request (a `factory/` branch) has a blocking finding, the Function queues a fix job. The fix commits to the same pull request, which gets fresh reviews, and so on for up to `max_fix_rounds` rounds (default 2). Each review round is one pull request comment: the verdicts, the three reviews, and a "Next step" line that says whether a fix round is starting, the reviews are clean, or the loop stopped.
 
 - **Rules:** put review rules in `.factory/review-rules.md` on the default branch of the target repo, such as "A missing confirmation dialog is minor." Reviewers get them in their prompt. Agents can't change files under `.factory/`.
 - **One more round:** comment `/factory fix` on the pull request, with notes on the next lines if you like. Only people with push access can, and the round limit doesn't apply.
