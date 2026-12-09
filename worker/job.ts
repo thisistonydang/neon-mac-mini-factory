@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import type { Pool } from "pg";
 
 import type { WorkerEnv } from "../env.ts";
+import { folderKey } from "./cleanup.ts";
 import { capture, closeTab, openTab, splitPane, type Pane } from "./rex.ts";
 
 const exec = promisify(execFile);
@@ -236,10 +237,7 @@ async function fail(
 }
 
 export async function runJob(ctx: Context, job: ClaimedJob): Promise<void> {
-  const dir = join(
-    ctx.jobsDir,
-    `${job.key.replace(/[^\w.-]+/g, "-")}-a${job.attempts}`,
-  );
+  const dir = join(ctx.jobsDir, `${folderKey(job.key)}-a${job.attempts}`);
   const repo = join(dir, "repo");
   const names = job.data.agents.map((agent) => agent.name);
   ctx.log(

@@ -60,3 +60,25 @@ Each reviewer labels its findings `[blocking]` or `[minor]` and ends with `Verdi
 - **One more round:** comment `/factory fix` on the pull request, with notes on the next lines if you like. Only people with push access can, and the round limit doesn't apply.
 - **Settings:** the `set_fix_settings` MCP tool turns `auto_fix` off or changes `max_fix_rounds` (0 to 5).
 - **Safety:** a fix only moves the branch forward from the commit it started from. If someone pushed in the meantime, the fix is dropped, never forced.
+
+## Mac mini setup
+
+The scripts in `mac/` set up a Mac to run the worker, keep it running, and clean up after it.
+
+1. **By hand, once:** make an `admin` account with no Apple ID, turn FileVault off (so the Mac comes back on its own after a power cut), turn on Remote Login, plug in an HDMI dummy plug, and install [Rex](https://www.superlogical.com/rex) in `/Applications`.
+2. **As admin:** `sudo bash admin-setup.sh` (download it from this repo first). It creates the `factory` user (not an admin) with automatic login, keeps the Mac awake and restarting after power cuts, turns on the firewall, and installs Apple's command line tools for git.
+3. **As `factory`:** open Rex.app once and sign in. Then clone this repo to `~/neon-mac-mini-factory` and run `mac/bootstrap.sh`. It installs Node 24 (with mise) and Pi, runs `npm ci`, and turns on auto-start.
+4. **On your laptop:** `mac/send-secrets.sh factory@<mac>`. It creates an AI Gateway credential for that Mac and writes its `~/.factory/worker.env` over SSH, copying the other settings from the laptop's. The secrets are never printed. `--dry-run` shows the plan first.
+5. **On the Mac:** `mac/doctor.sh` checks everything and prints ok, warn, or FAIL for each item.
+
+Day to day:
+
+| Script             | What it does                                                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mac/start.sh`     | Opens the `factory` Rex session (worker and dashboard). A LaunchAgent runs it at login and every 5 minutes; it does nothing when it's up.   |
+| `mac/update.sh`    | Pulls the newest code, runs `npm ci` if the lockfile changed, and restarts the worker once its running jobs finish.                         |
+| `mac/doctor.sh`    | Checks Mac settings, tools, the npm registry, `worker.env`, the database login, AI Gateway, the Function, and the Rex session.              |
+| `mac/reset.sh`     | Closes the session and all job tabs, deletes the job folders, and starts fresh. Jobs it held go back to the queue when their lease expires. |
+| `mac/uninstall.sh` | Removes auto-start, the session, the job folders and (after asking) `~/.factory`. Then revoke the Mac's AI Gateway credential.              |
+
+The worker pane restarts the worker after a crash. Ctrl+C stops it gently (no new jobs, running jobs finish), and Enter starts it again. Once an hour the worker closes the tabs and deletes the folders of jobs that finished over a day ago.

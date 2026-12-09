@@ -128,3 +128,20 @@ export async function capture(session: string, pane: Pane): Promise<string> {
 export async function closeTab(session: string, window: string): Promise<void> {
   await rex(["window", "close", "-s", session, window]).catch(() => undefined);
 }
+
+/** The session's tabs, with their labels (a job's tab is labelled with the job key). */
+export async function listTabs(
+  session: string,
+): Promise<{ window: string; label: string }[]> {
+  const { windows } = z
+    .object({
+      windows: z.array(
+        z.object({
+          window_id: z.string(),
+          label: z.string().nullable().optional(),
+        }),
+      ),
+    })
+    .parse(JSON.parse(await rex(["window", "ls", "-s", session, "--json"])));
+  return windows.map((w) => ({ window: w.window_id, label: w.label ?? "" }));
+}

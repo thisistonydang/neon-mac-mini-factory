@@ -17,10 +17,12 @@ import pg from "pg";
 
 import { workerEnv } from "../env.ts";
 import { verifyFullSsl } from "../lib/pg-url.ts";
+import { cleanUp } from "./cleanup.ts";
 import { runJob, type ClaimedJob, type Context } from "./job.ts";
 import { ensureSession } from "./rex.ts";
 
 const CLAIM_EVERY_MS = 5_000;
+const CLEAN_EVERY_MS = 60 * 60 * 1000;
 
 config({ path: join(homedir(), ".factory", "worker.env"), quiet: true });
 const env = workerEnv();
@@ -126,8 +128,24 @@ async function main(): Promise<void> {
   );
   log(`jobs in ${jobsDir}, tabs in Rex session ${env.REX_SESSION}`);
 
+  // Old job tabs and folders: once a minute after starting, then hourly.
+  let nextCleanup = Date.now() + 60_000;
+  const tidy = async () => {
+    nextCleanup = Date.now() + CLEAN_EVERY_MS;
+    try {
+      const { tabs, folders } = await cleanUp(ctx.session, jobsDir, running);
+      if (tabs || folders)
+        log(
+          `cleanup: closed ${tabs} tab(s), deleted ${folders} folder(s) older than a day`,
+        );
+    } catch (error) {
+      log(`cleanup failed: ${error instanceof Error ? error.message : error}`);
+    }
+  };
+
   let lastError = "";
   while (!stopping) {
+    if (Date.now() >= nextCleanup) await tidy();
     try {
       while (running.size < env.MAX_JOBS) {
         const { rows } = await pool.query<ClaimedJob>(

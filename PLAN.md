@@ -111,7 +111,9 @@ Stored in the `settings` table so they hold across workers:
 ## Mac mini
 
 - By hand: an `admin` account with no Apple ID, FileVault off (so it recovers from power cuts on its own), Remote Login on, an HDMI dummy plug.
-- `mac/bootstrap.sh` (safe to rerun): creates the `factory` user with automatic login, installs tools and Rex, asks for secrets, sets power and firewall settings, sets up the worker, and runs `doctor.sh`.
+- `mac/admin-setup.sh` (with sudo, from the admin account): creates the `factory` user with automatic login, sets power and firewall settings, and installs Apple's command line tools.
+- `mac/bootstrap.sh` (safe to rerun, as `factory`): installs Node and Pi, sets up the worker and auto-start, and runs `doctor.sh`. Rex.app is installed by hand.
+- `mac/send-secrets.sh` (on the laptop): writes the Mac's `worker.env` over SSH, with its own AI Gateway credential.
 - `mac/update.sh`, `mac/doctor.sh`, `mac/reset.sh`, `mac/uninstall.sh`.
 - npm uses the public registry (`registry.npmjs.org`). Lockfiles that point at a private proxy hang in CI, and the demo app's CI fails fast on them.
 
