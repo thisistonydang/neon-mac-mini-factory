@@ -82,3 +82,35 @@ Day to day:
 | `mac/uninstall.sh` | Removes auto-start, the session, the job folders and (after asking) `~/.factory`. Then revoke the Mac's AI Gateway credential.              |
 
 The worker pane restarts the worker after a crash. Ctrl+C stops it gently (no new jobs, running jobs finish), and Enter starts it again. Once an hour the worker closes the tabs and deletes the folders of jobs that finished over a day ago.
+
+### Reach the Mac mini from your laptop
+
+Rex connects your laptop to the Mac mini over Tailscale, at home or away. You don't need the Tailscale app on either machine; Rex has Tailscale built in.
+
+1. **On the Mac mini, once:** turn on Rex's Tailscale and sign in with the link it prints.
+
+   ```bash
+   defaults write com.superlogical.rex rex.server.tailnet-enabled -bool true
+   rex server tailscale on
+   ```
+
+2. **On your laptop, once:** in the Rex app, open Settings > Developer, turn on Developer Mode, and under Experimental Features turn on **Connect through this server's Tailscale**. Then save the Mac mini as a host:
+
+   ```bash
+   rex hosts add mac-mini https://<mac-mini>.<tailnet>.ts.net
+   ```
+
+3. **Watch jobs:** in the Rex app, switch to the `mac-mini` host and open the `factory` session. A new tab on that host is a shell on the Mac mini, so you can run `mac/doctor.sh` or `mac/update.sh` from anywhere.
+
+**Screen Sharing** goes through a Rex tunnel. Leave this running in a laptop tab:
+
+```bash
+rex -S mac-mini forward new -s tony -L 5901:localhost:5900
+```
+
+Then run `open vnc://localhost:5901` and log in as `factory` or `admin`. Press Ctrl+C in the tunnel's tab when you're done.
+
+- `-s` names a Rex session on the Mac mini to hold the tunnel. Use your own session, not `factory`.
+- Local port 5901 keeps the tunnel apart from your laptop's own Screen Sharing on 5900.
+
+**SSH** (`ssh factory@<mac>.local`) only works on the home network. Away from home, use a Rex tab on the `mac-mini` host instead.

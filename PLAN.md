@@ -129,7 +129,7 @@ Stored in the `settings` table so they hold across workers:
 - It also has public IPv6 addresses (`2600:1700:...`, AT&T). Only the router's IPv6 firewall blocks the internet. Check that "Reflexive ACL" (block inbound IPv6) is on at `http://192.168.1.254` > Firewall.
 - Anyone on the home Wi-Fi can try SSH. Today only the passwords protect it.
 - Screen Sharing (port 5900) is the same: home network only over IPv4, and the router's IPv6 firewall is what blocks the internet.
-- Ideas: SSH keys only (add the laptop's key, turn off password logins), limit Remote Login to `admin` and `factory`, and use Tailscale for access from outside home.
+- Ideas: SSH keys only (add the laptop's key, turn off password logins), limit Remote Login to `admin` and `factory`. Access from outside home already works through Rex (a shell, and Screen Sharing through `rex forward`; see the README), so SSH can stay home-only.
 
 ### Tailscale reach from the Mac mini (revisit later)
 
