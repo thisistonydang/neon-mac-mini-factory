@@ -63,13 +63,32 @@ Each reviewer labels its findings `[blocking]` or `[minor]` and ends with `Verdi
 
 ## Mac mini setup
 
-The scripts in `mac/` set up a Mac to run the worker, keep it running, and clean up after it.
+The scripts in `mac/` set up a Mac to run the worker, keep it running, and clean up after it. These steps also work for setting up the Mac mini again after a factory reset.
 
-1. **By hand, once:** make an `admin` account with no Apple ID, turn FileVault off (so the Mac comes back on its own after a power cut), turn on Remote Login, plug in an HDMI dummy plug, and install [Rex](https://www.superlogical.com/rex) in `/Applications`.
-2. **As admin:** `sudo bash admin-setup.sh` (download it from this repo first). It creates the `factory` user (not an admin) with automatic login (on macOS 27 this step can fail; then set it in System Settings > Users & Groups > Automatically log in as), keeps the Mac awake and restarting after power cuts, turns on the firewall, and installs Apple's command line tools for git.
-3. **As `factory`:** restart, and the Mac logs in as `factory` on its own. The first time, macOS shows its new-user setup screens once (skip the Apple ID). Open Rex.app once and sign in. Then clone this repo to `~/neon-mac-mini-factory` and run `mac/bootstrap.sh`. It installs Node 24 (with mise) and Pi, runs `npm ci`, and turns on auto-start.
-4. **On your laptop:** `mac/send-secrets.sh factory@<mac>`. It creates an AI Gateway credential for that Mac and writes its `~/.factory/worker.env` over SSH, copying the other settings from the laptop's. The secrets are never printed. `--dry-run` shows the plan first.
+**Before you start (or before a factory reset):**
+
+- Keep the laptop's `~/.factory/worker.env`. `send-secrets.sh` copies the Mac's settings from it.
+- Have the passwords for `admin` and `factory` in your password manager, and the HDMI dummy plug.
+- Check that you can download the Rex build you use (a preview build may be needed for Tailscale).
+- While the Mac is down, new issues wait in the queue (up to 20). Nothing breaks.
+
+**Setup:**
+
+1. **By hand, once:**
+   - When macOS asks for a name, or later in System Settings > General > About, name the Mac **mac-mini**, so it's `mac-mini.local` on the network. The default (like `Tonys-Mac-mini`) breaks the commands below. From Terminal: `sudo scutil --set ComputerName mac-mini`, then the same with `LocalHostName` and `HostName`.
+   - Make an `admin` account with no Apple ID.
+   - Turn FileVault off, so the Mac comes back on its own after a power cut.
+   - In System Settings > General > Sharing, turn on **Remote Login** (SSH) and **Screen Sharing**. Screen Sharing lets you click through pop-ups without a monitor.
+   - Plug in the HDMI dummy plug.
+   - Install [Rex](https://www.superlogical.com/rex) in `/Applications`.
+2. **As admin:** `sudo bash admin-setup.sh` (download it from this repo first). It creates the `factory` user (not an admin) with automatic login (on macOS 27 this step can fail; then set it in System Settings > Users & Groups > Automatically log in as), keeps the Mac awake and restarting after power cuts, turns on the firewall, and installs Apple's command line tools for git. If the tools ask you to click Install, use Screen Sharing.
+3. **As `factory`:** restart, and the Mac logs in as `factory` on its own. The first time, macOS shows its new-user setup screens once (skip the Apple ID). Open Rex.app once and sign in. Then clone this repo to `~/neon-mac-mini-factory` and run `mac/bootstrap.sh`. It installs Node 24 (with mise) and Pi, runs `npm ci`, and turns on auto-start. Don't install your dotfiles or a `~/AGENTS.md` for `factory`.
+4. **On your laptop:**
+   - After a factory reset, the Mac has a new SSH identity, and SSH refuses to connect with "REMOTE HOST IDENTIFICATION HAS CHANGED". Forget the old one first: `ssh-keygen -R mac-mini.local` and `ssh-keygen -R <the Mac's IP address>`.
+   - Run `mac/send-secrets.sh factory@mac-mini.local`. It creates an AI Gateway credential for that Mac and writes its `~/.factory/worker.env` over SSH, copying the other settings from the laptop's. The secrets are never printed. `--dry-run` shows the plan first. The worker id is the first part of the host name (`mac-mini`); pass a second argument to choose another.
 5. **On the Mac:** `mac/doctor.sh` checks everything and prints ok, warn, or FAIL for each item.
+6. **Connect from the laptop:** follow [Reach the Mac mini from your laptop](#reach-the-mac-mini-from-your-laptop).
+7. **After a factory reset, clean up:** once `doctor.sh` passes, revoke the old Mac's AI Gateway credential. `send-secrets.sh` can't find it, because the old `worker.env` was wiped. List them with `neon credentials list --project-id <project> --branch <branch>`, and revoke the older `factory-worker-mac-mini` with `neon credentials revoke <id> --project-id <project> --branch <branch>`.
 
 Day to day:
 
@@ -87,7 +106,7 @@ The worker pane restarts the worker after a crash. Ctrl+C stops it gently (no ne
 
 Rex connects your laptop to the Mac mini over Tailscale, at home or away. You don't need the Tailscale app on either machine; Rex has Tailscale built in.
 
-1. **On the Mac mini, once:** turn on Rex's Tailscale and sign in with the link it prints.
+1. **On the Mac mini, once:** turn on Rex's Tailscale and sign in with the link it prints. After a factory reset, first remove the old `mac-mini` device in the [Tailscale admin console](https://login.tailscale.com/admin/machines). Otherwise the new one is named `mac-mini-1`, and the laptop's saved host stops working.
 
    ```bash
    defaults write com.superlogical.rex rex.server.tailnet-enabled -bool true
@@ -99,6 +118,8 @@ Rex connects your laptop to the Mac mini over Tailscale, at home or away. You do
    ```bash
    rex hosts add mac-mini https://<mac-mini>.<tailnet>.ts.net
    ```
+
+   If the Mac mini's Tailscale address changes (for example after a factory reset), remove the old host with `rex hosts remove mac-mini` and add it again.
 
 3. **Watch jobs:** in the Rex app, switch to the `mac-mini` host and open the `factory` session. A new tab on that host is a shell on the Mac mini, so you can run `mac/doctor.sh` or `mac/update.sh` from anywhere.
 
