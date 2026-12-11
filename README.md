@@ -71,6 +71,7 @@ The scripts in `mac/` set up a Mac to run the worker, keep it running, and clean
 - Have the passwords for `admin` and `factory` in your password manager, and the HDMI dummy plug.
 - Check that you can download the Rex build you use (a preview build may be needed for Tailscale).
 - While the Mac is down, new issues wait in the queue (up to 20). Nothing breaks.
+- Revoke the Mac's old AI Gateway credential right before you wipe it. The reset deletes the Mac's copy, but the key itself keeps working until you revoke it. Find its id with `neon credentials list --project-id <project> --branch <branch>`, then run `neon credentials revoke <id> --project-id <project> --branch <branch>`. From then on, the Mac's agents can't call models (`doctor.sh` shows `AI Gateway answered 401`), so do this only when nobody needs the factory.
 
 **Setup:**
 
@@ -88,7 +89,6 @@ The scripts in `mac/` set up a Mac to run the worker, keep it running, and clean
    - Run `mac/send-secrets.sh factory@mac-mini.local`. It creates an AI Gateway credential for that Mac and writes its `~/.factory/worker.env` over SSH, copying the other settings from the laptop's. The secrets are never printed. `--dry-run` shows the plan first. The worker id is the first part of the host name (`mac-mini`); pass a second argument to choose another.
 5. **On the Mac:** `mac/doctor.sh` checks everything and prints ok, warn, or FAIL for each item.
 6. **Connect from the laptop:** follow [Reach the Mac mini from your laptop](#reach-the-mac-mini-from-your-laptop).
-7. **After a factory reset, clean up:** once `doctor.sh` passes, revoke the old Mac's AI Gateway credential. `send-secrets.sh` can't find it, because the old `worker.env` was wiped. List them with `neon credentials list --project-id <project> --branch <branch>`, and revoke the older `factory-worker-mac-mini` with `neon credentials revoke <id> --project-id <project> --branch <branch>`.
 
 Day to day:
 
