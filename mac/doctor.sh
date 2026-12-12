@@ -14,17 +14,17 @@ fail() {
 }
 
 step "Mac settings"
-[ "$(pmset -g | awk '$1 == "sleep" { print $2 }')" = 0 ] && ok "never sleeps" || warn "the Mac can sleep (admin-setup.sh turns that off)"
-pmset -g | grep -q "autorestart.*1" && ok "restarts after a power cut" || warn "doesn't restart after a power cut (admin-setup.sh)"
+[ "$(pmset -g | awk '$1 == "sleep" { print $2 }')" = 0 ] && ok "never sleeps" || warn "the Mac can sleep (Energy settings, see mac/prepare-mac-mini.md)"
+pmset -g | grep -q "autorestart.*1" && ok "restarts after a power cut" || warn "doesn't restart after a power cut (Energy settings, see mac/prepare-mac-mini.md)"
 login_user="$(defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null || true)"
-[ "$login_user" = "$(whoami)" ] && ok "$(whoami) logs in automatically" || warn "$(whoami) doesn't log in automatically (admin-setup.sh)"
+[ "$login_user" = "$(whoami)" ] && ok "$(whoami) logs in automatically" || warn "$(whoami) doesn't log in automatically (Users & Groups, see mac/prepare-mac-mini.md)"
 fdesetup status 2>/dev/null | grep -q "FileVault is Off" && ok "FileVault is off" || warn "FileVault is on, so the Mac can't come back on its own after a restart"
-/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate 2>/dev/null | grep -qi enabled && ok "firewall is on" || warn "firewall is off (admin-setup.sh)"
+/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate 2>/dev/null | grep -qi enabled && ok "firewall is on" || ok "firewall is off (optional)"
 free_gb="$(df -g "$HOME" | awk 'NR == 2 { print $4 }')"
 if [ "${free_gb:-0}" -ge 20 ]; then ok "${free_gb} GB free"; elif [ "${free_gb:-0}" -ge 5 ]; then warn "only ${free_gb} GB free"; else fail "only ${free_gb} GB free"; fi
 
 step "Tools"
-command -v git >/dev/null 2>&1 && ok "$(git --version)" || fail "git is missing (admin-setup.sh)"
+command -v git >/dev/null 2>&1 && ok "$(git --version)" || fail "git is missing. Run: xcode-select --install"
 if node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)' 2>/dev/null; then
   ok "node $(node --version)"
 else

@@ -68,28 +68,18 @@ The scripts in `mac/` set up a Mac to run the worker, keep it running, and clean
 **Before you start (or before a factory reset):**
 
 - Keep the laptop's `~/.factory/worker.env`. `send-secrets.sh` copies the Mac's settings from it.
-- Have the passwords for the Mac's admin account and for `factory` in your password manager, and the HDMI dummy plug.
 - Check that you can download the Rex build you use (a preview build may be needed for Tailscale).
 - While the Mac is down, new issues wait in the queue (up to 20). Nothing breaks.
 - Revoke the Mac's old AI Gateway credential right before you wipe it. The reset deletes the Mac's copy, but the key itself keeps working until you revoke it. Find its id with `neon credentials list --project-id <project> --branch <branch>`, then run `neon credentials revoke <id> --project-id <project> --branch <branch>`. From then on, the Mac's agents can't call models (`doctor.sh` shows `AI Gateway answered 401`), so do this only when nobody needs the factory.
 
 **Setup:**
 
-1. **Set up macOS yourself**, with any admin account and computer name you like. Make sure that:
-   - **FileVault is off.** Otherwise the Mac waits for a password after a power cut and the worker can't come back on its own. `admin-setup.sh` checks this.
-   - **The admin account has no Apple ID**, and Find My is off, so the Mac isn't tied to anyone's iCloud.
-   - **Remote Login (SSH) is on**, in System Settings > General > Sharing. `send-secrets.sh` needs it.
-   - **Screen Sharing is on**, in the same place, so you can click through pop-ups without a monitor.
-   - **An HDMI dummy plug is in**, if no monitor is attached, so macOS draws a full-size screen.
-   - **[Rex](https://www.superlogical.com/rex) is in `/Applications`.**
-   - You know the Mac's **local hostname** (System Settings > General > Sharing, at the bottom, like `Tonys-Mac-mini.local`). The steps below call the part before `.local` `<mac>`.
-2. **As the admin account:** `sudo bash admin-setup.sh` (download it from this repo first), or do the same in System Settings with [admin-setup-by-hand.md](mac/admin-setup-by-hand.md). It creates the `factory` user (not an admin) with automatic login (on macOS 27 this step can fail; then set it in System Settings > Users & Groups > Automatically log in as), keeps the Mac awake and restarting after power cuts, turns on the firewall, and installs Apple's command line tools for git. If the tools ask you to click Install, use Screen Sharing.
-3. **As `factory`:** restart, and the Mac logs in as `factory` on its own. The first time, macOS shows its new-user setup screens once (skip the Apple ID). Open Rex.app once and sign in. Then clone this repo to `~/neon-mac-mini-factory` and run `mac/bootstrap.sh`. It installs Node 24 (with mise) and Pi, runs `npm ci`, and turns on auto-start. Don't install your dotfiles or a `~/AGENTS.md` for `factory`.
-4. **On your laptop:**
+1. **Prepare the Mac** with [prepare-mac-mini.md](mac/prepare-mac-mini.md). It ends with the Mac logging in as `factory` on its own, Rex running, and your laptop connected to it through Rex.
+2. **As `factory`:** clone this repo to `~/neon-mac-mini-factory` and run `mac/bootstrap.sh`. It installs Node 24 (with mise) and Pi, runs `npm ci`, and turns on auto-start. Don't install your dotfiles or a `~/AGENTS.md` for `factory`.
+3. **On your laptop:**
    - After a factory reset, the Mac has a new SSH identity, and SSH refuses to connect with "REMOTE HOST IDENTIFICATION HAS CHANGED". Forget the old one first: `ssh-keygen -R <mac>.local` and `ssh-keygen -R <the Mac's IP address>`.
    - Run `mac/send-secrets.sh factory@<mac>.local`. It creates an AI Gateway credential for that Mac and writes its `~/.factory/worker.env` over SSH, copying the other settings from the laptop's. The secrets are never printed. `--dry-run` shows the plan first. The worker id is the first part of the host name; pass a second argument to choose another, like `mac/send-secrets.sh factory@<mac>.local mac-mini`.
-5. **On the Mac:** `mac/doctor.sh` checks everything and prints ok, warn, or FAIL for each item.
-6. **Connect from the laptop:** follow [Reach the Mac mini from your laptop](#reach-the-mac-mini-from-your-laptop).
+4. **On the Mac:** `mac/doctor.sh` checks everything and prints ok, warn, or FAIL for each item.
 
 Day to day:
 
@@ -105,34 +95,6 @@ The worker pane restarts the worker after a crash. Ctrl+C stops it gently (no ne
 
 ### Reach the Mac mini from your laptop
 
-Rex connects your laptop to the Mac mini over Tailscale, at home or away. You don't need the Tailscale app on either machine; Rex has Tailscale built in.
+Rex connects your laptop to the Mac mini over Tailscale, at home or away. [prepare-mac-mini.md](mac/prepare-mac-mini.md#6-connect-from-your-laptop) sets it up, including Screen Sharing through a Rex tunnel.
 
-1. **On the Mac mini, once:** turn on Rex's Tailscale and sign in with the link it prints. After a factory reset, first remove the Mac's old device in the [Tailscale admin console](https://login.tailscale.com/admin/machines). Otherwise the new one gets a `-1` at the end of its name, and the laptop's saved host stops working.
-
-   ```bash
-   defaults write com.superlogical.rex rex.server.tailnet-enabled -bool true
-   rex server tailscale on
-   ```
-
-2. **On your laptop, once:** in the Rex app, open Settings > Developer, turn on Developer Mode, and under Experimental Features turn on **Connect through this server's Tailscale**. Then save the Mac mini as a host:
-
-   ```bash
-   rex hosts add mac-mini https://<mac>.<tailnet>.ts.net
-   ```
-
-   If the Mac mini's Tailscale address changes (for example after a factory reset), remove the old host with `rex hosts remove mac-mini` and add it again.
-
-3. **Watch jobs:** in the Rex app, switch to the `mac-mini` host and open the `factory` session. A new tab on that host is a shell on the Mac mini, so you can run `mac/doctor.sh` or `mac/update.sh` from anywhere.
-
-**Screen Sharing** goes through a Rex tunnel. Leave this running in a laptop tab:
-
-```bash
-rex -S mac-mini forward new -s tony -L 5901:localhost:5900
-```
-
-Then run `open vnc://localhost:5901` and log in as `factory` or `admin`. Press Ctrl+C in the tunnel's tab when you're done.
-
-- `-s` names a Rex session on the Mac mini to hold the tunnel. Use your own session, not `factory`.
-- Local port 5901 keeps the tunnel apart from your laptop's own Screen Sharing on 5900.
-
-**SSH** (`ssh factory@<mac>.local`) only works on the home network. Away from home, use a Rex tab on the `mac-mini` host instead.
+To watch jobs, switch to the `mac-mini` host in the Rex app and open the `factory` session. A new tab on that host is a shell on the Mac mini, so you can run `mac/doctor.sh` or `mac/update.sh` from anywhere.

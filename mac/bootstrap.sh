@@ -1,6 +1,6 @@
 #!/bin/bash
 # Sets up the worker for the user that runs it (the "factory" user on the Mac mini).
-# Safe to rerun. Run admin-setup.sh first, then clone this repo and run:
+# Safe to rerun. Prepare the Mac first (mac/prepare-mac-mini.md), then clone this repo and run:
 #
 #   ~/neon-mac-mini-factory/mac/bootstrap.sh
 #
@@ -14,7 +14,7 @@ set -euo pipefail
 [ "$(id -u)" -ne 0 ] || die "run this as the factory user, not with sudo"
 
 step "git"
-xcode-select -p >/dev/null 2>&1 || die "Apple's command line tools are missing. Run admin-setup.sh first."
+xcode-select -p >/dev/null 2>&1 || die "Apple's command line tools are missing. Run: xcode-select --install"
 ok "$(git --version)"
 
 step "Node"
@@ -41,7 +41,7 @@ else
 fi
 
 step "Rex"
-command -v rex >/dev/null 2>&1 || die "the rex command is missing. Open Rex.app once as this user and sign in, then rerun."
+command -v rex >/dev/null 2>&1 || die "the rex command is missing. Open Rex.app once as this user, then rerun."
 ok "$(rex version | head -n 1)"
 
 step "Packages"
